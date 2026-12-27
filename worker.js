@@ -21,6 +21,7 @@ async function dispatchDownload(env, job, chatId, mediaType) {
     method: "POST",
     headers: {
       "Accept": "application/vnd.github+json",
+      "User-Agent": "Telegram-YouTube-Bot/1.0",
       "Authorization": "Bearer " + env.GITHUB_ACTIONS_TOKEN,
       "X-GitHub-Api-Version": "2022-11-28",
       "Content-Type": "application/json"
