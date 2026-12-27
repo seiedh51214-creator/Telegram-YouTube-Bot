@@ -28,3 +28,23 @@ GitHub محل نگهداری سورس است، نه میزبان دائمی رب
 
 ## تنظیمات
 MAX_FILE_MB، MAX_DURATION_SECONDS، DOWNLOAD_DIR و LOG_LEVEL را می‌توان به‌صورت متغیر محیطی تنظیم کرد.
+
+
+## Cloudflare gateway
+
+The Telegram webhook gateway is deployed as a Cloudflare Worker named `telegram-youtube-bot-api` and is bound to the D1 database `telegram-youtube-bot-db`.
+
+- Worker URL: https://telegram-youtube-bot-api.seiedh51214.workers.dev/
+- Health endpoint: https://telegram-youtube-bot-api.seiedh51214.workers.dev/health
+- Telegram webhook path: `/telegram`
+- D1 schema: `database/schema.sql`
+- Worker source: `worker.js`
+
+### Required Cloudflare secrets
+
+Before Telegram can reply, add these Worker secrets in Cloudflare:
+
+- `TELEGRAM_BOT_TOKEN`: the token from BotFather (never commit this value).
+- `TELEGRAM_WEBHOOK_SECRET`: already provisioned on the Worker.
+
+The webhook still needs to be registered with Telegram after the bot token is configured. The gateway currently records users and YouTube URL requests in D1; it does not download or deliver media. The Python `yt-dlp` worker remains separate because Cloudflare Workers cannot host the long-running FFmpeg/yt-dlp process.
