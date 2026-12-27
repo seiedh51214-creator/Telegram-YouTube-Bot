@@ -1,7 +1,6 @@
 import glob
 import os
 import re
-import sys
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -12,40 +11,46 @@ import yt_dlp
 MAX_FILE_BYTES = 48 * 1024 * 1024
 MAX_DURATION_SECONDS = 60 * 60
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
-URL = os.environ.get("DOWNLOAD_URL", "")
-MEDIA_TYPE = os.environ.get("MEDIA_TYPE", "video")
+WORKER_URL = os.environ.get("WORKER_API_URL", "").rstrip("/")
+JOB_ID = os.environ.get("JOB_ID", "")
 
-def notify(text):
-    if not TOKEN or not CHAT_ID:
-        return
+def notify(chat_id, text):
     try:
         requests.post(
             f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-            data={"chat_id": CHAT_ID, "text": text},
+            data={"chat_id": chat_id, "text": text},
             timeout=20,
         ).raise_for_status()
     except Exception:
         print("Could not send status message to Telegram.")
 
-def valid_youtube_url(value):
-    try:
-        parsed = urlparse(value)
-        host = (parsed.hostname or "").lower().rstrip(".")
-        return parsed.scheme in {"http", "https"} and host in {
-            "youtube.com", "www.youtube.com", "m.youtube.com",
-            "youtu.be", "www.youtu.be", "youtube-nocookie.com",
-        }
-    except ValueError:
-        return False
-
 def main():
-    if not TOKEN or not CHAT_ID:
-        raise RuntimeError("Required Telegram configuration is missing.")
-    if not valid_youtube_url(URL):
+    if not TOKEN or not WORKER_URL or not JOB_ID:
+        raise RuntimeError("Required job configuration is missing.")
+
+    # The public workflow receives only an opaque job ID. The URL and chat ID
+    # are retrieved from the protected Worker endpoint using the bot token.
+    response = requests.get(
+        f"{WORKER_URL}/internal/job/{JOB_ID}",
+        headers={"Authorization": f"Bearer {TOKEN}"},
+        timeout=20,
+    )
+    response.raise_for_status()
+    job = response.json()
+    url = job.get("source_url", "")
+    chat_id = job.get("chat_id")
+    media_type = job.get("media_type", "video")
+
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    allowed = {
+        "youtube.com", "www.youtube.com", "m.youtube.com",
+        "youtu.be", "www.youtu.be", "youtube-nocookie.com",
+    }
+    if parsed.scheme not in {"http", "https"} or host not in allowed:
         raise ValueError("Only valid YouTube URLs are accepted.")
-    if MEDIA_TYPE not in {"video", "audio"}:
-        raise ValueError("Unsupported media type.")
+    if not chat_id or media_type not in {"video", "audio"}:
+        raise ValueError("The queued job is incomplete.")
 
     with tempfile.TemporaryDirectory(prefix="yt-job-") as tmp:
         output = str(Path(tmp) / "%(title).70s-%(id)s.%(ext)s")
@@ -60,7 +65,7 @@ def main():
                 f"duration > {MAX_DURATION_SECONDS}"
             ),
         }
-        if MEDIA_TYPE == "audio":
+        if media_type == "audio":
             options["format"] = "bestaudio/best"
             options["postprocessors"] = [{
                 "key": "FFmpegExtractAudio",
@@ -73,37 +78,33 @@ def main():
 
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
-                info = ydl.extract_info(URL, download=True)
+                info = ydl.extract_info(url, download=True)
                 prepared = Path(ydl.prepare_filename(info))
-            if MEDIA_TYPE == "audio":
-                expected = prepared.with_suffix(".mp3")
-            else:
-                expected = prepared
+            expected = prepared.with_suffix(".mp3") if media_type == "audio" else prepared
             candidates = [Path(p) for p in glob.glob(str(Path(tmp) / "*")) if Path(p).is_file()]
-            file_path = expected if expected.exists() else (max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None)
+            file_path = expected if expected.exists() else (
+                max(candidates, key=lambda p: p.stat().st_mtime) if candidates else None
+            )
             if not file_path or not file_path.exists():
                 raise RuntimeError("Download output was not created.")
-            size = file_path.stat().st_size
-            if size > MAX_FILE_BYTES:
-                raise ValueError("The resulting file exceeds the configured Telegram upload limit.")
+            if file_path.stat().st_size > MAX_FILE_BYTES:
+                raise ValueError("The output exceeds the configured Telegram upload limit.")
 
             title = re.sub(r"[\r\n]+", " ", str(info.get("title") or "YouTube media"))[:700]
-            api = f"https://api.telegram.org/bot{TOKEN}/sendDocument"
             with file_path.open("rb") as media:
-                response = requests.post(
-                    api,
-                    data={"chat_id": CHAT_ID, "caption": title},
+                sent = requests.post(
+                    f"https://api.telegram.org/bot{TOKEN}/sendDocument",
+                    data={"chat_id": chat_id, "caption": title},
                     files={"document": (file_path.name, media)},
                     timeout=180,
                 )
-            response.raise_for_status()
-            payload = response.json()
-            if not payload.get("ok"):
+            sent.raise_for_status()
+            if not sent.json().get("ok"):
                 raise RuntimeError("Telegram did not accept the uploaded file.")
             print("Download completed and sent.")
         except Exception as exc:
             print(f"Job failed: {type(exc).__name__}")
-            notify("متأسفانه دریافت این فایل انجام نشد. ممکن است لینک پشتیبانی نشود یا فایل از محدودیت حجم/مدت بیشتر باشد.")
+            notify(chat_id, "متأسفانه دریافت این فایل انجام نشد. ممکن است لینک پشتیبانی نشود یا فایل از محدودیت حجم/مدت بیشتر باشد.")
             raise
 
 if __name__ == "__main__":
