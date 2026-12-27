@@ -34,8 +34,9 @@ async function dispatchDownload(env, job, chatId, mediaType) {
   });
   if (response.status !== 204) {
     const details = await response.text();
-    console.log("GitHub dispatch failed with status", response.status, details.slice(0, 300));
-    throw new Error("GitHub Actions dispatch failed (" + response.status + ")");
+    const safeDetails = details.replace(/(token|authorization|password|secret)[^,}"]*[:=][^,}"]*/gi, "$1=[redacted]").slice(0, 220);
+    console.log("GitHub dispatch failed with status", response.status, safeDetails);
+    throw new Error("GitHub Actions dispatch failed (" + response.status + "): " + safeDetails);
   }
 }
 
