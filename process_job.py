@@ -143,5 +143,14 @@ if __name__ == "__main__":
         main()
     except Exception as exc:
         print(f"Job failed: {type(exc).__name__}: {exc}")
-        # Do not attempt to bypass platform access checks or request account cookies.
+        try:
+            job = get_job()
+            chat_id = job.get("chat_id")
+            if chat_id:
+                if "Sign in to confirm" in str(exc) or "not a bot" in str(exc).lower():
+                    notify(chat_id, "YouTube دسترسی این سرور را محدود کرده است؛ این مشکل از حجم فایل نیست. برای تحویل مطمئن‌تر، نسخه‌ای را که مالک آن هستی یا اجازهٔ دریافتش را داری مستقیماً به ربات بفرست (حداکثر ۲۰ مگابایت).")
+                else:
+                    notify(chat_id, "پردازش فایل ناموفق بود. اگر لینک YouTube خطا داد، فایل مجاز را مستقیماً به ربات بارگذاری کن (حداکثر ۲۰ مگابایت).")
+        except Exception:
+            print("Could not notify the Telegram user about the failed job.")
         raise
