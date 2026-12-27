@@ -3,24 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       job_id:
-        description: D1 job identifier
+        description: Opaque D1 job identifier
         required: true
         type: string
-      url:
-        description: YouTube URL
-        required: true
-        type: string
-      chat_id:
-        description: Telegram chat ID
-        required: true
-        type: string
-      media_type:
-        description: video or audio
-        required: true
-        type: choice
-        options:
-          - video
-          - audio
 
 permissions:
   contents: read
@@ -51,8 +36,6 @@ jobs:
       - name: Download and send authorized media
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          DOWNLOAD_URL: ${{ inputs.url }}
-          TELEGRAM_CHAT_ID: ${{ inputs.chat_id }}
-          MEDIA_TYPE: ${{ inputs.media_type }}
+          WORKER_API_URL: https://telegram-youtube-bot-api.seiedh51214.workers.dev
           JOB_ID: ${{ inputs.job_id }}
         run: python process_job.py
