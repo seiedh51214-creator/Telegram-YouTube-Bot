@@ -35,7 +35,7 @@ async function dispatchDownload(env, job, chatId, mediaType) {
   if (response.status !== 204) {
     const details = await response.text();
     console.log("GitHub dispatch failed with status", response.status, details.slice(0, 300));
-    throw new Error("GitHub Actions dispatch failed");
+    throw new Error("GitHub Actions dispatch failed (" + response.status + ")");
   }
 }
 
@@ -119,7 +119,7 @@ export default {
         await telegram(env, "editMessageText", {
           chat_id: chatId,
           message_id: q.message.message_id,
-          text: "اتصال به موتور دانلود هنوز کامل نیست. مدیر ربات باید Secret مربوط به GitHub Actions را در Cloudflare تنظیم کند."
+          text: "ارسال درخواست به GitHub Actions ناموفق بود. کد خطا: " + (String(error?.message || "").match(/\\((\\d{3})\\)/)?.[1] || "نامشخص") + ". لطفاً نتیجه را برای مدیر ربات بفرست."
         });
       }
       return new Response("OK");
