@@ -1,0 +1,8 @@
+name = "telegram-youtube-bot-api"
+main = "worker.js"
+compatibility_date = "2026-12-27"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "telegram-youtube-bot-db"
+database_id = "bc5beb00-d05e-445f-bc2d-b599bda842e0"
