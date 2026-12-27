@@ -3,6 +3,7 @@ const GH_OWNER = "seiedh51214-creator";
 const GH_REPO = "Telegram-YouTube-Bot";
 const GH_WORKFLOW = "download.yml";
 const GH_REF = "main";
+const ADMIN_ID = "8337514476";
 
 async function telegram(env, method, body) {
   const r = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/" + method, {
@@ -99,6 +100,10 @@ export default {
    try {
     if (update.callback_query) {
       const q = update.callback_query;
+      if (String(q.from?.id || "") !== ADMIN_ID) {
+        await telegram(env, "answerCallbackQuery", { callback_query_id: q.id, text: "این ربات خصوصی است." });
+        return new Response("OK");
+      }
       const match = /^format:(video|audio):([0-9a-f-]{36})$/.exec(String(q.data || ""));
       if (!match) { await telegram(env, "answerCallbackQuery", { callback_query_id: q.id, text: "درخواست نامعتبر است." }); return new Response("OK"); }
       const mediaType = match[1], jobId = match[2], uid = String(q.from.id), chatId = q.message?.chat?.id;
@@ -130,8 +135,23 @@ export default {
     const m = update.message;
     if (!m?.chat?.id || !m.from?.id) return new Response("OK");
     const uid = String(m.from.id), chatId = m.chat.id;
+    if (uid !== ADMIN_ID) {
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "این ربات خصوصی است و فقط مدیر اجازه استفاده دارد." });
+      return new Response("OK");
+    }
     await env.DB.prepare("INSERT INTO bot_users(telegram_user_id) VALUES(?) ON CONFLICT(telegram_user_id) DO UPDATE SET last_seen_at=CURRENT_TIMESTAMP").bind(uid).run();
     const text = String(m.text || "").trim();
+
+    if (text === "/id") {
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "آیدی عددی تلگرام شما: " + uid });
+      return new Response("OK");
+    }
+
+    if (text === "/status") {
+      const counts = await env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued FROM download_jobs").first();
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "وضعیت درگاه: فعال\\nپایگاه داده D1: متصل\\nدرخواست‌های ثبت‌شده: " + (counts?.total || 0) + "\\nدرخواست‌های در صف: " + (counts?.queued || 0) + "\\nپردازش دانلود: GitHub Actions به‌صورت موقت برای هر درخواست اجرا می‌شود؛ سرور دائمی Ubuntu در این معماری وجود ندارد." });
+      return new Response("OK");
+    }
 
     if (text === "/start" || text.startsWith("/start ")) {
       await env.DB.prepare("INSERT INTO bot_events(telegram_user_id,event_type) VALUES(?,?)").bind(uid, "start").run();
