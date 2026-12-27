@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS download_jobs (
   source_url TEXT NOT NULL,
   media_type TEXT NOT NULL,
   status TEXT NOT NULL,
+  chat_id TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at TEXT
 );
