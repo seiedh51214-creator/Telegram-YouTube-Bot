@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS download_jobs (
   id TEXT PRIMARY KEY,
   telegram_user_id TEXT NOT NULL,
   source_url TEXT NOT NULL,
+  source_file_id TEXT,
   media_type TEXT NOT NULL,
   status TEXT NOT NULL,
   chat_id TEXT,
