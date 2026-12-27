@@ -87,7 +87,7 @@ export default {
    if (!env.TELEGRAM_BOT_TOKEN || auth !== "Bearer " + env.TELEGRAM_BOT_TOKEN) return new Response("Unauthorized", { status: 401 });
    const id = url.pathname.slice("/internal/job/".length);
    if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
-   const job = await env.DB.prepare("SELECT id, source_url, chat_id, media_type, status FROM download_jobs WHERE id = ?").bind(id).first();
+   const job = await env.DB.prepare("SELECT id, source_url, source_file_id, chat_id, media_type, status FROM download_jobs WHERE id = ?").bind(id).first();
    if (!job || job.status !== "queued") return new Response("Not found", { status: 404 });
    return Response.json(job, { headers: { "Cache-Control": "no-store" } });
   }
@@ -137,8 +137,28 @@ export default {
       await env.DB.prepare("INSERT INTO bot_events(telegram_user_id,event_type) VALUES(?,?)").bind(uid, "start").run();
       await telegram(env, "sendMessage", {
         chat_id: chatId,
-        text: "سلام! 👋\nلینک ویدئوی YouTube را بفرست تا درخواست دریافتش ثبت شود. فقط محتوایی را دریافت کن که مالک آن هستی، در مالکیت عمومی است یا اجازهٔ دریافتش را داری."
+        text: "سلام! 👋\nلینک YouTube را بفرست یا فایل ویدئو/صوتیِ متعلق به خودت یا دارای مجوز را همین‌جا بارگذاری کن. فایل‌های تلگرامی تا ۲۰ مگابایت را می‌توانم مستقیم پردازش و دوباره برایت ارسال کنم."
       });
+      return new Response("OK");
+    }
+
+    // Reliable fallback for user-owned or otherwise authorized uploads.
+    const uploaded = m.document || m.video || m.audio;
+    if (uploaded?.file_id) {
+      if ((uploaded.file_size || 0) > 20 * 1024 * 1024) {
+        await telegram(env, "sendMessage", { chat_id: chatId, text: "حجم فایل ورودی بیش از سقف دریافت ربات تلگرام (۲۰ مگابایت) است. لطفاً نسخه‌ای کوچک‌تر بفرست." });
+        return new Response("OK");
+      }
+      const id = crypto.randomUUID();
+      await env.DB.prepare("INSERT INTO download_jobs(id,telegram_user_id,source_url,source_file_id,media_type,status,chat_id) VALUES(?,?,?,?,?,?,?)")
+        .bind(id, uid, "telegram-upload", uploaded.file_id, "original", "queued", String(chatId)).run();
+      await telegram(env, "sendMessage", { chat_id: chatId, text: "فایل دریافت شد؛ نسخهٔ اصلی را برایت آماده و ارسال می‌کنم. ⏳" });
+      try {
+        await dispatchDownload(env, { id }, chatId, "original");
+      } catch (error) {
+        await env.DB.prepare("UPDATE download_jobs SET status = ? WHERE id = ?").bind("dispatch_failed", id).run();
+        await telegram(env, "sendMessage", { chat_id: chatId, text: "ارسال فایل برای پردازش ناموفق بود: " + String(error?.message || "unknown").slice(0, 220) });
+      }
       return new Response("OK");
     }
 
