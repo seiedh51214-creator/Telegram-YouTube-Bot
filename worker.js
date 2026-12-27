@@ -119,7 +119,7 @@ export default {
         await telegram(env, "editMessageText", {
           chat_id: chatId,
           message_id: q.message.message_id,
-          text: "ارسال درخواست به GitHub Actions ناموفق بود. کد خطا: " + (String(error?.message || "").match(/\\((\\d{3})\\)/)?.[1] || "نامشخص") + ". لطفاً نتیجه را برای مدیر ربات بفرست."
+          text: "ارسال درخواست به GitHub Actions ناموفق بود. کد خطا: " + (String(error?.message || "unknown").slice(0, 100)) + ". لطفاً نتیجه را برای مدیر ربات بفرست."
         });
       }
       return new Response("OK");
