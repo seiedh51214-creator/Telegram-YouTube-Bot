@@ -28,10 +28,7 @@ async function dispatchDownload(env, job, chatId, mediaType) {
     body: JSON.stringify({
       ref: GH_REF,
       inputs: {
-        job_id: job.id,
-        url: job.source_url,
-        chat_id: String(chatId),
-        media_type: mediaType
+        job_id: job.id
       }
     })
   });
@@ -81,6 +78,16 @@ export default {
    const data = await r.json();
    if (!r.ok || !data.ok) return Response.json({ ok: false, error: data.description || "Telegram error" }, { status: 502 });
    return Response.json({ ok: true, description: data.description || "Webhook registered" });
+  }
+
+  if (request.method === "GET" && url.pathname.startsWith("/internal/job/")) {
+   const auth = request.headers.get("authorization") || "";
+   if (!env.TELEGRAM_BOT_TOKEN || auth !== "Bearer " + env.TELEGRAM_BOT_TOKEN) return new Response("Unauthorized", { status: 401 });
+   const id = url.pathname.slice("/internal/job/".length);
+   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
+   const job = await env.DB.prepare("SELECT id, source_url, chat_id, media_type, status FROM download_jobs WHERE id = ?").bind(id).first();
+   if (!job || job.status !== "queued") return new Response("Not found", { status: 404 });
+   return Response.json(job, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (request.method === "POST" && url.pathname === "/telegram") {
@@ -145,6 +152,7 @@ export default {
       }
       const id = crypto.randomUUID();
       await env.DB.prepare("INSERT INTO download_jobs(id,telegram_user_id,source_url,media_type,status) VALUES(?,?,?,?,?)").bind(id, uid, candidate.slice(0, 2000), "pending", "awaiting_format").run();
+      await env.DB.prepare("UPDATE download_jobs SET chat_id = ? WHERE id = ?").bind(String(chatId), id).run();
       await env.DB.prepare("INSERT INTO bot_events(telegram_user_id,event_type) VALUES(?,?)").bind(uid, "download_request").run();
       await telegram(env, "sendMessage", {
         chat_id: chatId,
