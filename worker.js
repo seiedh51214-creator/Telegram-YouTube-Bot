@@ -150,11 +150,7 @@ export default {
         await telegram(env, "sendMessage", { chat_id: chatId, text: "فعلاً فقط لینک معتبر YouTube پشتیبانی می‌شود." });
         return new Response("OK");
       }
-      const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM download_jobs WHERE telegram_user_id = ? AND created_at >= datetime('now', '-1 hour')").bind(uid).first();
-      if ((recent?.n || 0) >= 3) {
-        await telegram(env, "sendMessage", { chat_id: chatId, text: "برای جلوگیری از صف و مصرف بیش از حد، در هر ساعت حداکثر ۳ درخواست ثبت می‌شود. کمی بعد دوباره امتحان کن." });
-        return new Response("OK");
-      }
+      // TEMPORARY TEST MODE: per-user hourly request cap disabled.
       const id = crypto.randomUUID();
       await env.DB.prepare("INSERT INTO download_jobs(id,telegram_user_id,source_url,media_type,status) VALUES(?,?,?,?,?)").bind(id, uid, candidate.slice(0, 2000), "pending", "awaiting_format").run();
       await env.DB.prepare("UPDATE download_jobs SET chat_id = ? WHERE id = ?").bind(String(chatId), id).run();
